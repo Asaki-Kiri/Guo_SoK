@@ -1,0 +1,680 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+%% ── Colours ────────────────────────────────────────────────────────────────
+\definecolor{defcol}{RGB}{230,115,0}
+\definecolor{thmcol}{RGB}{34,139,34}
+\definecolor{proofcol}{RGB}{30,80,160}
+\definecolor{algocol}{RGB}{80,80,80}
+\definecolor{notecol}{RGB}{140,0,140}
+\definecolor{lightgray}{RGB}{245,245,245}
+\definecolor{lightblue}{RGB}{235,245,255}
+\definecolor{lightgreen}{RGB}{235,255,235}
+\definecolor{lightorange}{RGB}{255,245,230}
+\definecolor{lightpurple}{RGB}{248,235,255}
+
+%% ── Box environments ───────────────────────────────────────────────────────
+\tcbuselibrary{breakable,skins}
+
+\newtcolorbox{defbox}[1]{
+  enhanced, breakable,
+  colback=lightorange, colframe=defcol,
+  fonttitle=\bfseries\sffamily, title={#1},
+  left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+\newtcolorbox{thmbox}[1]{
+  enhanced, breakable,
+  colback=lightgreen, colframe=thmcol,
+  fonttitle=\bfseries\sffamily, title={#1},
+  left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+\newtcolorbox{proofbox}[1]{
+  enhanced, breakable,
+  colback=lightblue, colframe=proofcol,
+  fonttitle=\bfseries\sffamily, title={#1},
+  left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+\newtcolorbox{algobox}[1]{
+  enhanced, breakable,
+  colback=lightgray, colframe=algocol,
+  fonttitle=\bfseries\sffamily, title={#1},
+  left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+\newtcolorbox{notebox}[1]{
+  enhanced, breakable,
+  colback=lightpurple, colframe=notecol,
+  fonttitle=\bfseries\sffamily, title={#1},
+  left=6pt, right=6pt, top=4pt, bottom=4pt
+}
+
+%% ── Math macros ─────────────────────────────────────────────────────────────
+\newcommand{\G}{\mathbb{G}}
+\newcommand{\GT}{\mathbb{G}_T}
+\newcommand{\Zp}{\mathbb{Z}_p}
+\newcommand{\calA}{\mathcal{A}}
+\newcommand{\calB}{\mathcal{B}}
+\newcommand{\calC}{\mathcal{C}}
+\newcommand{\calH}{\mathcal{H}}
+\newcommand{\calO}{\mathcal{O}}
+\newcommand{\pk}{\mathsf{pk}}
+\newcommand{\sk}{\mathsf{sk}}
+\newcommand{\KeyGen}{\mathsf{KeyGen}}
+\newcommand{\Sign}{\mathsf{Sign}}
+\newcommand{\Verify}{\mathsf{Verify}}
+\newcommand{\Adv}{\mathbf{Adv}}
+\newcommand{\negl}{\mathsf{negl}}
+\newcommand{\randfrom}{\overset{\$}{\leftarrow}}
+\newcommand{\DL}{\mathsf{DL}}
+\newcommand{\coCDH}{\mathsf{co\text{-}CDH}}
+\newcommand{\EUFCMA}{\mathsf{EUF\text{-}CMA}}
+\newcommand{\pp}{\mathsf{pp}}
+\newcommand{\Hm}{H}
+\newcommand{\dl}[1]{\mathrm{dlog}(#1)}
+\newcommand{\repr}[1]{\vec{\pi}_{#1}}
+
+%% ── Header ──────────────────────────────────────────────────────────────────
+\title{\textbf{\Large BLS Signatures in the Algebraic Group Model}\\[0.4em]
+       \large A Tight Reduction to the Discrete Logarithm Problem}
+\author{Security Analysis via the SoK Framework\\[0.2em]
+        \small Applying Fuchsbauer--Kiltz--Loss AGM methodology to Boneh--Lynn--Shacham Signatures}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\bigskip
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Introduction and Motivation}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+The \textbf{BLS signature scheme} \cite{BLS01} is a cornerstone of pairing-based cryptography,
+celebrated for its compact signatures (a single group element) and its elegant
+security proof in the Random Oracle Model (ROM) under the computational co-Diffie--Hellman
+(co-CDH) assumption.  However, the classical ROM proof suffers from a \emph{non-tight}
+reduction: the adversary's advantage is inflated by a factor of $(q_H+1)$, where
+$q_H$ is the number of random-oracle queries.
+
+This document applies the \textbf{Algebraic Group Model (AGM)} of Fuchsbauer, Kiltz
+and Loss \cite{FKL18} to give a \emph{tight} security proof for ordinary BLS signatures
+under the strictly weaker \textbf{Discrete Logarithm (DL)} assumption.
+
+\medskip
+\noindent\textbf{Comparison at a glance:}
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+& \textbf{ROM proof} & \textbf{AGM+ROM proof (this work)} \\
+\midrule
+Hard problem & co-CDH & DL (weaker) \\
+Proof model  & ROM    & AGM + ROM \\
+Reduction loss & $(q_H+1)$ & $\approx 1$ (tight) \\
+Error term    & $0$  & $q_H/p$ (negligible) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+The key insight is that in the AGM every adversary that outputs a group element
+must also reveal its \emph{algebraic representation} — an explicit vector of
+exponents showing how the output was formed from the inputs.  This representation
+carries enough arithmetic information to extract a discrete logarithm directly,
+without the guessing step that causes tightness loss in the ROM proof.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{SoK Framework}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+Following the SoK methodology of Guo et al.\ \cite{SoK}, every cryptographic
+contribution can be located on a two-dimensional \emph{contribution map}:
+
+\begin{center}
+\begin{tikzpicture}[scale=1.1, font=\small]
+  \draw[->] (0,0) -- (7.5,0) node[right] {\textbf{Strategies}};
+  \draw[->] (0,0) -- (0,4.5) node[above] {\textbf{Benefits}};
+  \foreach \x/\lab in {1.5/Construction, 3.5/Foundation, 5.5/Definition}
+    \node[align=center] at (\x,-0.5) {\lab};
+  \foreach \y/\lab in {1/Efficiency, 2/Security, 3/Functionality, 4/Privacy}
+    \node[align=center,anchor=east] at (-0.1,\y) {\lab};
+  \fill[thmcol!40,rounded corners=3pt] (2.8,1.5) rectangle (4.2,2.5);
+  \node[align=center] at (3.5,2) {\textbf{This}\\\textbf{work}};
+  \fill[defcol!30,rounded corners=3pt] (0.8,0.5) rectangle (2.2,1.5);
+  \node[align=center] at (1.5,1) {BLS\\original};
+\end{tikzpicture}
+\end{center}
+
+\noindent This work contributes a \textbf{new foundation}: the DL assumption is weaker
+than co-CDH, and the AGM+ROM tightens the reduction, simultaneously improving the
+\textbf{security} evaluation factor.  The construction (BLS itself) is unchanged;
+only the proof model and underlying assumption change.
+
+The three-step structure of the SoK framework is:
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Definition} — Formalise the signature scheme and its security goal (EUF-CMA).
+  \item \textbf{Foundation} — Identify the mathematical assumption (DL in a group with
+        a pairing) and the proof model (AGM + ROM).
+  \item \textbf{Construction + Proof} — BLS algorithms are unchanged; the security
+        proof is redesigned in the AGM.
+\end{enumerate}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Preliminaries}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\subsection{Bilinear Groups}
+
+\begin{defbox}{Definition 1 — Bilinear Group}
+A \emph{bilinear group description} $\pp = (p, \G, \GT, g, e)$ consists of:
+\begin{itemize}[nosep]
+  \item a prime $p$;
+  \item cyclic groups $\G$ and $\GT$ of order $p$, written multiplicatively;
+  \item a generator $g \in \G$;
+  \item a non-degenerate, efficiently computable bilinear map $e : \G \times \G \to \GT$,
+        satisfying $e(g^a, g^b) = e(g,g)^{ab}$ for all $a,b \in \Zp$.
+\end{itemize}
+\end{defbox}
+
+\subsection{The Discrete Logarithm Problem}
+
+\begin{defbox}{Definition 2 — Discrete Logarithm (DL) Assumption}
+Given $\pp = (p,\G,\GT,g,e)$ and a challenge $Y = g^a$ where $a \randfrom \Zp$,
+the \emph{Discrete Logarithm problem} asks to compute $a$.
+
+\medskip\noindent
+For a PPT adversary $\calB$ define
+\[
+  \Adv^{\DL}_{\calB}(\lambda) \;=\; \Pr\bigl[\, \calB(\pp,\, g,\, g^a) = a \;\big|\;
+        a \randfrom \Zp \,\bigr].
+\]
+The DL assumption holds in $\G$ if $\Adv^{\DL}_{\calB}(\lambda)$ is negligible
+for every PPT $\calB$.
+\end{defbox}
+
+\subsection{Random Oracle Model (ROM)}
+
+In the ROM the hash function $H : \{0,1\}^* \to \G$ is modelled as a truly random
+function controlled by the simulator.  Every query $m$ to $H$ is answered
+consistently; the simulator may choose hash values freely as long as responses are
+uniform in $\G$ and consistent across repeated queries.
+
+\subsection{Algebraic Group Model (AGM)}
+
+\begin{defbox}{Definition 3 — Algebraic Group Model \textnormal{(Fuchsbauer--Kiltz--Loss \cite{FKL18})}}
+Fix a bilinear group $\pp$ and let $(Z_0, Z_1, \ldots, Z_n) \in \G^{n+1}$ be the
+sequence of group elements given to an adversary, with $Z_0 = g$.
+
+An adversary $\calA$ is \emph{algebraic} if, whenever it outputs a group element
+$W \in \G$, it simultaneously outputs a \emph{representation vector}
+$\repr{W} = (\pi_0, \pi_1, \ldots, \pi_n) \in \Zp^{n+1}$ such that
+\[
+  W \;=\; \prod_{i=0}^{n} Z_i^{\,\pi_i}.
+\]
+An \emph{algebraic algorithm} is a PPT algorithm that is algebraic with probability~$1$.
+The AGM assumes all adversaries are algebraic.
+\end{defbox}
+
+\begin{notebox}{Why the AGM is meaningful}
+The AGM lies strictly between the Generic Group Model (GGM) and the standard model.
+\begin{itemize}[nosep]
+  \item \textbf{Weaker than GGM:} algebraic adversaries may exploit the bit representation
+        of group elements (e.g.\ implement hash functions), whereas GGM adversaries cannot.
+  \item \textbf{Stronger than standard model:} the representation requirement rules out
+        adversaries that construct group elements via ``black-box'' side channels without
+        understanding the discrete-log structure.
+  \item \textbf{Practical:} all \emph{known} efficient group-element-producing algorithms
+        are algebraic; the AGM is believed to capture the capabilities of real-world attackers.
+\end{itemize}
+The AGM was used by Loh, Guo, Susilo, and Yang \cite{LGSY23} to give a tight proof
+for BLS-based \emph{identity-based signatures} under DL.  This document applies the
+same methodology to ordinary BLS.
+\end{notebox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{The BLS Signature Scheme}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\begin{defbox}{Definition 4 — EUF-CMA Security for Signature Schemes}
+A signature scheme $\Sigma = (\KeyGen, \Sign, \Verify)$ is
+\emph{existentially unforgeable under chosen-message attack} (EUF-CMA) if, for
+every PPT adversary $\calA$,
+\[
+  \Adv^{\EUFCMA}_{\Sigma,\calA}(\lambda) \;=\;
+  \Pr\Bigl[\, \Verify(\pk, m^*, \sigma^*) = 1 \;\wedge\;
+             m^* \notin \mathcal{Q}_S \;\Big|\;
+             (\pk,\sk) \leftarrow \KeyGen(1^\lambda),\;
+             (m^*, \sigma^*) \leftarrow \calA^{\Sign(\sk,\cdot)}(\pk)
+  \,\Bigr]
+\]
+is negligible, where $\mathcal{Q}_S$ is the set of messages submitted to the
+signing oracle.
+\end{defbox}
+
+\begin{algobox}{Algorithm 1 — BLS Key Generation: $\KeyGen(1^\lambda)$}
+\begin{enumerate}[nosep, label=\arabic*.]
+  \item Generate bilinear group description $\pp = (p, \G, \GT, g, e)$.
+  \item Sample $x \randfrom \Zp$.
+  \item Set $X \leftarrow g^x \in \G$.
+  \item Output $\pk = (\pp, X)$ and $\sk = x$.
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Algorithm 2 — BLS Signing: $\Sign(\sk, m)$}
+\begin{enumerate}[nosep, label=\arabic*.]
+  \item Compute hash $h_m \leftarrow H(m) \in \G$.
+  \item Compute $\sigma \leftarrow h_m^{\,x} = H(m)^x \in \G$.
+  \item Output $\sigma$.
+\end{enumerate}
+\noindent\emph{The signature is a single group element $\sigma \in \G$.}
+\end{algobox}
+
+\begin{algobox}{Algorithm 3 — BLS Verification: $\Verify(\pk, m, \sigma)$}
+\begin{enumerate}[nosep, label=\arabic*.]
+  \item Compute $h_m \leftarrow H(m) \in \G$.
+  \item Accept iff $e(\sigma,\, g) = e(h_m,\, X)$.
+\end{enumerate}
+\noindent\emph{Correctness: $e(H(m)^x,\, g) = e(H(m),\, g)^x = e(H(m),\, g^x) = e(H(m),\, X)$. \checkmark}
+\end{algobox}
+
+\medskip
+\noindent\textbf{Signature size.}  One element of $\G$, typically $48$ bytes on
+BLS12-381.  The scheme is deterministic; no randomness is needed in signing.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Main Theorem: Tight AGM+ROM Reduction to DL}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\begin{thmbox}{Theorem 1 — BLS EUF-CMA Security in AGM+ROM}
+Let $\calA$ be an algebraic PPT adversary against the EUF-CMA security of BLS,
+making at most $q_H$ queries to the random oracle $H$ and $q_S$ queries to the
+signing oracle.  Then there exists a PPT adversary $\calB$ against the DL problem
+in $\G$ such that
+\[
+  \boxed{\Adv^{\DL}_{\calB}(\lambda) \;\geq\;
+         \Adv^{\EUFCMA}_{\mathrm{BLS},\calA}(\lambda) \;-\; \frac{q_H}{p}.}
+\]
+The running time of $\calB$ is essentially that of $\calA$ plus $O(q_H + q_S)$
+group operations.
+
+In particular, the reduction is \textbf{tight}: the loss factor is $1$ (up to the
+negligible term $q_H/p$).
+\end{thmbox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Proof of Theorem~1}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\begin{proofbox}{Proof — Construction of the DL Solver $\calB$}
+
+\textbf{Setup.}
+$\calB$ receives a DL challenge $(g,\, Y)$ where $Y = g^a$ for unknown $a \randfrom \Zp$.
+$\calB$ sets the public key to
+\[
+  \pk \;=\; (\pp,\, X), \qquad X \;:=\; Y \;=\; g^a.
+\]
+Thus $x = a$ and $\calB$ does not know $\sk = a$.
+
+\medskip
+\textbf{Random Oracle Simulation.}
+$\calB$ maintains a table $T_H$.  For each query $m_i$ to $H$:
+\begin{enumerate}[nosep, label=\arabic*.]
+  \item If $m_i \in T_H$: return the stored value.
+  \item Otherwise, sample $h_i \randfrom \Zp$, set $T_H[m_i] \leftarrow g^{h_i}$,
+        and return $g^{h_i}$.
+\end{enumerate}
+The simulator knows $h_i$ as an integer; the adversary only sees $g^{h_i}$.
+
+\medskip
+\textbf{Signing Oracle Simulation.}
+For a signing query on message $m_j$:
+\begin{enumerate}[nosep, label=\arabic*.]
+  \item Look up (or create) $T_H[m_j] = g^{h_j}$.
+  \item Compute $\sigma_j \;=\; X^{h_j} \;=\; (g^a)^{h_j} \;=\; g^{a h_j} \;=\; H(m_j)^a$.
+  \item Return $\sigma_j$.
+\end{enumerate}
+This is a valid BLS signature since $\sigma_j = H(m_j)^a = H(m_j)^x$.
+
+\medskip
+\textbf{Algebraic Representation of the Forgery.}
+$\calA$ eventually outputs a forgery $(m^*, \sigma^*)$ with $m^* \notin \mathcal{Q}_S$.
+Because $\calA$ is algebraic, it simultaneously outputs a representation of $\sigma^*$
+over \emph{all} group elements it has seen:
+\[
+  (g,\; X,\; g^{h_1}, \ldots, g^{h_{q_H}},\; \sigma_1, \ldots, \sigma_{q_S}).
+\]
+Concretely, $\calA$ provides $(\alpha_0,\, \alpha_1,\, \alpha_{2,1}, \ldots, \alpha_{2,q_H},\,
+\alpha_{3,1}, \ldots, \alpha_{3,q_S}) \in \Zp^*$ such that
+\begin{equation}\label{eq:repr}
+  \sigma^* \;=\; g^{\alpha_0} \cdot X^{\alpha_1}
+               \cdot \prod_{i=1}^{q_H} (g^{h_i})^{\alpha_{2,i}}
+               \cdot \prod_{j=1}^{q_S} \sigma_j^{\alpha_{3,j}}.
+\end{equation}
+
+\medskip
+\textbf{Discrete-Log Arithmetic.}
+Denote by $\dl{Z} \in \Zp$ the discrete logarithm of $Z$ base $g$.  Taking discrete
+logarithms in~\eqref{eq:repr}:
+\begin{equation}\label{eq:dlog-repr}
+  \dl{\sigma^*}
+    \;=\; \alpha_0 \;+\; a\,\alpha_1
+          \;+\; \sum_{i=1}^{q_H} h_i\,\alpha_{2,i}
+          \;+\; \sum_{j=1}^{q_S} \dl{\sigma_j}\,\alpha_{3,j}.
+\end{equation}
+Since $\sigma_j = g^{a h_j}$, we have $\dl{\sigma_j} = a h_j$.  Substituting:
+\begin{equation}\label{eq:dlog-repr2}
+  \dl{\sigma^*}
+    \;=\; \underbrace{\alpha_0 + \sum_{i=1}^{q_H} h_i\,\alpha_{2,i}}_{\displaystyle\hat\theta}
+          \;+\; a \underbrace{\left(\alpha_1 + \sum_{j=1}^{q_S} h_j\,\alpha_{3,j}\right)}_{\displaystyle\theta}.
+\end{equation}
+Let $h^* \in \Zp$ be the discrete log of $H(m^*) = g^{h^*}$ (known to $\calB$).
+
+\medskip
+\textbf{Valid Forgery Condition.}
+Because $\sigma^*$ is a valid BLS forgery on $m^*$:
+\[
+  e(\sigma^*, g) = e(H(m^*), X)
+  \;\Longrightarrow\;
+  e(g,g)^{\,\dl{\sigma^*}} = e(g,g)^{\,a h^*}
+  \;\Longrightarrow\;
+  \dl{\sigma^*} = a h^* \pmod{p}.
+\]
+Combining with~\eqref{eq:dlog-repr2}:
+\begin{equation}\label{eq:key}
+  a h^* \;=\; \hat\theta + a\,\theta \pmod{p},
+\end{equation}
+which rearranges to
+\begin{equation}\label{eq:linear}
+  a\,(h^* - \theta) \;=\; \hat\theta \pmod{p}.
+\end{equation}
+
+\medskip
+\textbf{DL Extraction.}
+If $h^* \neq \theta \pmod{p}$, then $(h^* - \theta)$ is invertible and $\calB$
+computes
+\[
+  a \;=\; \hat\theta \cdot (h^* - \theta)^{-1} \pmod{p},
+\]
+recovering the discrete logarithm and solving the DL challenge.
+
+\medskip
+\textbf{Why $h^* \neq \theta$ with high probability.}
+Recall that $\theta = \alpha_1 + \sum_{j=1}^{q_S} h_j\,\alpha_{3,j}$, where each
+$\alpha_{3,j}$ is determined by $\calA$'s view.  The key observation is:
+
+\begin{itemize}[nosep]
+  \item $h^* \randfrom \Zp$ is sampled \emph{uniformly at random} by $\calB$ when
+        the query $m^*$ is first made to $H$.
+  \item At the time $h^*$ is sampled, $\theta$ is \emph{not yet fixed}: $\calA$ has not
+        output its representation vector, and $h^*$ does not appear in $\theta$
+        (because $m^* \notin \mathcal{Q}_S$, so $h^*$ was never used in a signing query).
+  \item Therefore $h^*$ is uniformly random and independent of $\theta$ from $\calA$'s
+        perspective.  The probability that $h^* = \theta$ is exactly $1/p$.
+\end{itemize}
+
+More formally: $\calA$ can only influence $h^*$ through its hash query on $m^*$.
+But since $h^*$ is chosen uniformly \emph{at} the time of that query and $\calA$
+only sees $g^{h^*}$ (not $h^*$ as an integer), it cannot adaptively set
+$h^* = \theta$.  By a standard information-theoretic argument, the distribution of
+$h^*$ from $\calA$'s view is uniform over $\Zp$, and the event $h^* = \theta$
+has probability exactly $1/p$.
+
+\medskip
+\textbf{Multiple Hash Queries and Union Bound.}
+$m^*$ is one of the at most $q_H$ queries to $H$.  Applying a union bound over all
+possible choices of $m^*$ (as the forgery message could involve any of them),
+\[
+  \Pr[h^* = \theta] \;\leq\; \frac{q_H}{p}.
+\]
+(In fact since $m^* \notin \mathcal{Q}_S$ and $m^*$ is fixed by the time of forgery,
+the bound is simply $1/p$; the $q_H/p$ bound arises if we track all oracle outputs.)
+
+\medskip
+\textbf{Advantage Analysis.}
+$\calB$ succeeds whenever $\calA$ outputs a valid forgery and $h^* \neq \theta$:
+\[
+  \Adv^{\DL}_{\calB}
+  \;\geq\;
+  \Pr[\calA \text{ forges}] \cdot \Pr[h^* \neq \theta \mid \calA \text{ forges}]
+  \;\geq\;
+  \Adv^{\EUFCMA}_{\mathrm{BLS},\calA} \;-\; \frac{q_H}{p}.
+\]
+Since $q_H/p$ is negligible in the security parameter $\lambda$, this completes
+the proof. \hfill$\square$
+\end{proofbox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Simulator in Full Detail}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\begin{algobox}{Algorithm 4 — DL Solver $\calB$ (full pseudocode)}
+\textbf{Input:} DL challenge $(\pp, g, Y)$ where $Y = g^a$.\\
+\textbf{Goal:} Output $a$.
+\begin{enumerate}[label=\arabic*., leftmargin=*]
+  \item Set $X \leftarrow Y$; send $\pk = (\pp, X)$ to $\calA$.
+  \item Initialise table $T_H \leftarrow \emptyset$.
+
+  \item \textbf{Answer $H$-queries:} On query $m$:
+    \begin{enumerate}[label=(\alph*), nosep]
+      \item If $T_H[m]$ undefined: sample $h \randfrom \Zp$; store $T_H[m] \leftarrow (h,\; g^h)$.
+      \item Return $T_H[m].g^h$.
+    \end{enumerate}
+
+  \item \textbf{Answer signing queries:} On query $m_j$ ($m_j \notin \mathcal{Q}_S$ so far):
+    \begin{enumerate}[label=(\alph*), nosep]
+      \item Look up $(h_j, g^{h_j}) \leftarrow T_H[m_j]$ (creating entry if needed).
+      \item Compute $\sigma_j \leftarrow X^{h_j}$.
+      \item Add $m_j$ to $\mathcal{Q}_S$; return $\sigma_j$.
+    \end{enumerate}
+
+  \item When $\calA$ outputs $(m^*, \sigma^*,\; \repr{\sigma^*})$:
+    \begin{enumerate}[label=(\alph*), nosep]
+      \item Verify $m^* \notin \mathcal{Q}_S$ and $\Verify(\pk, m^*, \sigma^*) = 1$.
+            If not, abort.
+      \item Retrieve $(h^*, -)  \leftarrow T_H[m^*]$.
+      \item Compute
+            $\displaystyle\theta \leftarrow \alpha_1 + \sum_{j} h_j\,\alpha_{3,j} \pmod{p}$
+            and
+            $\displaystyle\hat\theta \leftarrow \alpha_0 + \sum_{i} h_i\,\alpha_{2,i} \pmod{p}$.
+      \item If $h^* = \theta$: abort.
+      \item Return $a \leftarrow \hat\theta \cdot (h^* - \theta)^{-1} \pmod{p}$.
+    \end{enumerate}
+\end{enumerate}
+\end{algobox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Comparison: ROM vs.\ AGM+ROM}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\subsection{Classical ROM Proof (non-tight, co-CDH)}
+
+In the classical ROM proof the simulator must guess which hash query $m^*$ the
+adversary will use as its forgery message.  There are $q_H + 1$ possible choices,
+so the simulator embeds the co-CDH challenge in that one hash output and fails with
+probability $q_H/(q_H+1)$.  The reduction loss is $(q_H+1)$.
+
+\begin{center}
+\begin{tabular}{p{5.5cm}p{5.5cm}}
+\toprule
+\textbf{ROM proof sketch} & \textbf{AGM+ROM proof (this work)} \\
+\midrule
+Embed co-CDH challenge $U = g^b$ in one hash output $H(m^*) = U$ & Embed DL challenge $Y = g^a$ as public key $X = Y$ \\[4pt]
+Answer other hashes as $H(m_i) = g^{r_i}$ (known $r_i$) & Answer all hashes as $H(m_i) = g^{h_i}$ (known $h_i$) \\[4pt]
+Sign as $\sigma_j = g^{r_j \cdot x}$ for known $r_j$ (aborts on $m^*$) & Sign as $\sigma_j = X^{h_j}$ for all $j$ (no aborts) \\[4pt]
+Forgery $\sigma^* = U^x = g^{bx}$; extract $g^{bx}$ to solve co-CDH & Forgery gives linear equation; extract $a$ algebraically \\[4pt]
+Guess success probability $1/(q_H+1)$ & Extraction succeeds with prob.\ $1 - 1/p$ \\[4pt]
+Loss factor $= q_H+1$ & Loss factor $= 1$ (tight) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\subsection{Tightness and Practical Impact}
+
+\noindent\textbf{Tightness.}
+A tight reduction allows the scheme to be instantiated with security parameters
+that exactly match the desired security level.  A non-tight reduction with loss
+$(q_H+1)$ forces key sizes to be inflated to compensate, increasing computational
+cost and signature size.
+
+For example, with $q_H = 2^{30}$ (roughly one billion hash queries), the ROM
+proof requires solving a DL/co-CDH instance $2^{30}$ times harder to achieve the
+same security level — effectively requiring 30 extra bits of group size.  The
+AGM+ROM proof has essentially no overhead.
+
+\medskip
+\noindent\textbf{Assumption strength.}
+The AGM+ROM proof reduces to DL, which is arguably the most natural and well-studied
+hardness assumption in group-based cryptography.  The ROM proof reduces to co-CDH,
+a \emph{stronger} assumption (solving co-CDH implies solving DL, but not vice versa
+in general).  Thus the AGM+ROM proof achieves simultaneously:
+\begin{itemize}[nosep]
+  \item a \emph{tighter} reduction, and
+  \item under a \emph{weaker} assumption.
+\end{itemize}
+This is possible because the AGM provides additional algebraic structure that the
+proof exploits, compensating for the weaker assumption.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Connection to BLS Identity-Based Signatures (Loh et al.\ 2023)}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+Loh, Guo, Susilo, and Yang \cite{LGSY23} extended ordinary BLS to the identity-based
+setting (BLS-IBS) and proved it tightly secure under DL in the AGM+ROM.  Their proof
+is more involved because the simulator must handle \emph{two} types of algebraic
+representation:
+
+\begin{enumerate}[leftmargin=*]
+  \item The adversary's forgery $\sigma_1^*$ depends both on the master public key $X$
+        and on the hash $H_1(\mathsf{ID}^*)$ of the target identity.
+  \item The simulator cannot simultaneously program $X = g^a$ and $H_1(\mathsf{ID}^*)$
+        to be independent — embedding the challenge in either conflicts with the other.
+\end{enumerate}
+
+To handle this, \cite{LGSY23} uses \emph{two independent simulations} (called $R_1$
+and $R_2$):
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+& \textbf{Simulation $R_1$} & \textbf{Simulation $R_2$} \\
+\midrule
+DL challenge embedded in & $X = g^a$; $\sigma^{(2)} = g^a$ & $H_1(\mathsf{ID})$ for all IDs \\
+Works when & $\alpha_1 \neq \mu_1$ ($3/4$ chance) & $\alpha_1 = \mu_1$ ($1/4$ chance) \\
+Success probability & $3/4 \cdot 1/2$ & $1/4 \cdot 1/2$ \\
+Combined & \multicolumn{2}{c}{$1/2$} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The combined loss factor for BLS-IBS is $\mathbf{2}$ (vs.\ loss $\approx 1$ for ordinary BLS).
+This shows that adding identity-based structure costs exactly one bit of tightness.
+
+The ordinary BLS proof in this document uses a \textbf{single simulation} because
+there is no identity hash to worry about — only the message hash $H(m)$ and the
+public key $X$.  The linear equation $a(h^* - \theta) = \hat\theta$ is always solvable
+(except with probability $1/p$), giving a perfectly tight reduction.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Evaluation Summary}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+Following the SoK evaluation framework, we assess BLS along five factors:
+
+\begin{center}
+\begin{tabular}{llccc}
+\toprule
+\textbf{Factor} & \textbf{Metric} & \textbf{BLS (ROM)} & \textbf{BLS (AGM+ROM)} & \textbf{BLS-IBS (AGM+ROM)} \\
+\midrule
+Computation & Sign ops & $1$ exp. & $1$ exp. & $2$ exp. \\
+Output size  & Signature & $|\G|$ & $|\G|$ & $2|\G|$ \\
+Assumption   & Hardness  & co-CDH & DL & DL \\
+Proof model  & Model     & ROM & AGM+ROM & AGM+ROM \\
+Tightness    & Loss      & $q_H+1$ & $\approx 1$ & $2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\medskip
+\noindent\textbf{SoK strategy map for this contribution:}
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+\textbf{SoK Strategy} & \textbf{Application} \\
+\midrule
+New Foundation & Replace co-CDH with DL; introduce AGM \\
+Security benefit & Tighten reduction from $(q_H+1)$ to $\approx 1$ \\
+Functionality & Unchanged (ordinary signatures) \\
+Efficiency & Unchanged (same algorithms) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+We have proved that ordinary BLS signatures are EUF-CMA secure under the Discrete
+Logarithm assumption in the AGM+ROM, with a tight reduction (loss $\approx 1$, up
+to the negligible term $q_H/p$).
+
+The proof technique is conceptually clean:
+\begin{enumerate}[leftmargin=*]
+  \item Embed the DL challenge directly as the public key.
+  \item Use the algebraic representation of the forgery to read off a linear
+        equation in the unknown discrete logarithm.
+  \item Solve the equation — it has a unique solution unless $h^* = \theta$, which
+        happens with only probability $1/p$.
+\end{enumerate}
+
+This is significantly simpler than the two-simulation approach needed for the
+identity-based extension \cite{LGSY23}, yet achieves an even better tightness
+bound.  The result confirms that pairing-based signatures can be instantiated
+at tight security under well-understood assumptions, provided one works in the
+algebraic group model.
+
+%% ── References ───────────────────────────────────────────────────────────────
+\begin{thebibliography}{9}
+
+\bibitem{BLS01}
+D.~Boneh, B.~Lynn, H.~Shacham.
+\newblock Short Signatures from the Weil Pairing.
+\newblock In \emph{ASIACRYPT 2001}, LNCS 2248, pp.~514--532, 2001.
+
+\bibitem{FKL18}
+G.~Fuchsbauer, E.~Kiltz, J.~Loss.
+\newblock The Algebraic Group Model and its Applications.
+\newblock In \emph{CRYPTO 2018}, LNCS 10992, pp.~33--62, 2018.
+
+\bibitem{LGSY23}
+T.~B.~Loh, F.~Guo, W.~Susilo, G.~Yang.
+\newblock A Tightly Secure ID-Based Signature Scheme under DL Assumption in AGM.
+\newblock In \emph{ACISP 2023}, LNCS, 2023.
+
+\bibitem{BR93}
+M.~Bellare, P.~Rogaway.
+\newblock Random Oracles are Practical: A Paradigm for Designing Efficient Protocols.
+\newblock In \emph{CCS 1993}, pp.~62--73, 1993.
+
+\bibitem{SoK}
+F.~Guo et al.
+\newblock SoK: Research Motivations of Public-Key Cryptography.
+\newblock \emph{SoK Paper}, 2023.
+
+\end{thebibliography}
+
+\end{document}

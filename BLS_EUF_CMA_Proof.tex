@@ -1,0 +1,553 @@
+\documentclass[11pt,a4paper]{article}
+
+%% ─── Packages ────────────────────────────────────────────────────────────────
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{bm}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{tcolorbox}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage{microtype}
+\usepackage{hyperref}
+
+%% ─── Colours ─────────────────────────────────────────────────────────────────
+\definecolor{darkblue}{RGB}{20,50,120}
+\definecolor{lightgray}{RGB}{245,245,248}
+\definecolor{proofbg}{RGB}{240,248,255}
+\definecolor{defbg}{RGB}{255,250,240}
+\definecolor{thmbg}{RGB}{240,255,240}
+
+%% ─── Hyperref ────────────────────────────────────────────────────────────────
+\hypersetup{colorlinks=true,linkcolor=darkblue,urlcolor=darkblue,
+            pdftitle={BLS Signature: EUF-CMA Security Proof in the ROM},
+            pdfauthor={SoK Framework Analysis}}
+
+%% ─── Headers ─────────────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\rhead{\small BLS Signature: EUF-CMA Security Proof}
+\lhead{\small SoK Framework Analysis}
+\cfoot{\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+%% ─── Section style ───────────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries\color{darkblue}}{}{0em}{\thesection\;---\;}
+\titleformat{\subsection}{\normalsize\bfseries\color{darkblue}}{\thesubsection}{1em}{}
+
+%% ─── Theorem environments ────────────────────────────────────────────────────
+\tcbuselibrary{skins,breakable}
+
+\newenvironment{defbox}[1]{%
+  \begin{tcolorbox}[colback=defbg,colframe=orange!60!black,
+    title={\bfseries #1},fonttitle=\small,breakable]}{\end{tcolorbox}}
+
+\newenvironment{thmbox}[1]{%
+  \begin{tcolorbox}[colback=thmbg,colframe=green!50!black,
+    title={\bfseries #1},fonttitle=\small,breakable]}{\end{tcolorbox}}
+
+\newenvironment{proofbox}{%
+  \begin{tcolorbox}[colback=proofbg,colframe=darkblue!70,
+    title={\bfseries Proof},fonttitle=\small,breakable]}{\end{tcolorbox}}
+
+\newenvironment{algobox}[1]{%
+  \begin{tcolorbox}[colback=lightgray,colframe=gray!60,
+    title={\bfseries #1},fonttitle=\small,breakable]}{\end{tcolorbox}}
+
+%% ─── Math macros ─────────────────────────────────────────────────────────────
+\newcommand{\G}{\mathbb{G}}
+\newcommand{\GT}{\mathbb{G}_T}
+\newcommand{\Zr}{\mathbb{Z}_r}
+\newcommand{\calA}{\mathcal{A}}
+\newcommand{\calB}{\mathcal{B}}
+\newcommand{\calC}{\mathcal{C}}
+\newcommand{\calG}{\mathcal{G}}
+\newcommand{\calT}{\mathcal{T}}
+\newcommand{\calM}{\mathcal{M}}
+\newcommand{\calO}{\mathcal{O}}
+\newcommand{\pk}{\mathsf{pk}}
+\newcommand{\sk}{\mathsf{sk}}
+\newcommand{\bp}{\mathsf{bp}}
+\newcommand{\KeyGen}{\mathsf{KeyGen}}
+\newcommand{\Sign}{\mathsf{Sign}}
+\newcommand{\Verify}{\mathsf{Verify}}
+\newcommand{\Adv}{\mathsf{Adv}}
+\newcommand{\negl}{\mathsf{negl}}
+\newcommand{\Exp}{\mathbf{Exp}}
+\newcommand{\PPT}{\textsf{PPT}}
+\newcommand{\randfrom}{\xleftarrow{\$}}
+\newcommand{\abs}[1]{\left|#1\right|}
+
+\newtheoremstyle{mystyle}{6pt}{6pt}{\itshape}{}{\bfseries}{.}{.5em}{}
+\theoremstyle{mystyle}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{lemma}[theorem]{Lemma}
+
+%% ─── Document ────────────────────────────────────────────────────────────────
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries\color{darkblue}
+    BLS Signature Scheme:\\[4pt]
+    EUF-CMA Security Proof via the Random Oracle Model}\\[10pt]
+  {\large A Structured Analysis using the SoK Framework}\\[4pt]
+  {\small (Guo et al.\ SoK: Research Motivations of Public-Key Cryptography)}\\[6pt]
+  \rule{\linewidth}{0.8pt}
+\end{center}
+
+\vspace{4pt}
+\tableofcontents
+\vspace{8pt}
+\rule{\linewidth}{0.4pt}
+
+%%=============================================================================
+\section{Step 1 — Definition}
+%%=============================================================================
+
+\subsection{Algorithm Definition}
+
+A digital signature scheme
+$\Sigma = (\KeyGen, \Sign, \Verify)$
+operates over the message space $\calM = \{0,1\}^*$.
+
+\begin{algobox}{Algorithm 1 — $\KeyGen(1^\lambda)$}
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+  \item Run the bilinear-group generator:
+        $\bp = (r,\,\G_1,\,\G_2,\,\GT,\,e,\,G_1,\,G_2)
+        \leftarrow \calG(1^\lambda)$.
+  \item Sample the secret exponent:
+        $x \randfrom \Zr$.
+  \item Compute the public key:
+        $\pk = x\,G_2 \;\in\; \G_2$.
+  \item Set $\sk = x$.
+  \item \textbf{Output} $(\pk,\,\sk)$.
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Algorithm 2 — $\Sign(\sk,\, m)$}
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+  \item Query the hash-to-group random oracle:
+        $Q \leftarrow H(m) \;\in\; \G_1$.
+  \item Compute the signature:
+        $\sigma = x \cdot Q = x \cdot H(m) \;\in\; \G_1$.
+  \item \textbf{Output} $\sigma$.
+\end{enumerate}
+\end{algobox}
+
+\begin{algobox}{Algorithm 3 — $\Verify(\pk,\, m,\, \sigma)$}
+\begin{enumerate}[leftmargin=2em,itemsep=2pt]
+  \item Compute $H(m) \in \G_1$.
+  \item \textbf{Accept} if and only if the following pairing equation holds:
+        \[
+          e\!\left(\sigma,\; G_2\right) \;=\; e\!\left(H(m),\; \pk\right).
+        \]
+  \item \textbf{Reject} otherwise.
+\end{enumerate}
+\end{algobox}
+
+\subsubsection*{Correctness}
+
+For any honestly generated $(\pk, \sk)$ and any message $m \in \calM$:
+\begin{align*}
+  e\!\left(\sigma,\; G_2\right)
+  &= e\!\left(x \cdot H(m),\; G_2\right) \\
+  &= e\!\left(H(m),\; G_2\right)^{x}
+     \tag{bilinearity} \\
+  &= e\!\left(H(m),\; x\,G_2\right) \\
+  &= e\!\left(H(m),\; \pk\right). \qquad \checkmark
+\end{align*}
+
+\subsection{Security Definition (EUF-CMA)}
+
+The standard security notion for digital signatures is
+\emph{Existential Unforgeability under Chosen Message Attack} (EUF-CMA).
+
+\begin{defbox}{Definition 1.1 — EUF-CMA Experiment}
+The experiment $\Exp^{\mathsf{euf\text{-}cma}}_{\Sigma,\calA}(1^\lambda)$
+between a challenger $\calC$ and a \PPT\ adversary $\calA$ proceeds as follows:
+
+\medskip
+\begin{tabular}{@{}p{0.05\linewidth}p{0.9\linewidth}@{}}
+  1. & $\calC$ runs $(\pk,\sk)\leftarrow\KeyGen(1^\lambda)$ and sends $\pk$
+       to $\calA$. \\[4pt]
+  2. & $\calA$ may adaptively issue polynomial-many queries to two oracles:
+       \begin{itemize}[itemsep=1pt]
+         \item \textbf{Random oracle} $\calO_H(m)$: returns $H(m)\in\G_1$.
+         \item \textbf{Signing oracle} $\calO_{\Sign}(m)$: returns
+               $\sigma = x\cdot H(m)\in\G_1$.
+       \end{itemize} \\[4pt]
+  3. & $\calA$ outputs a forgery candidate $(m^*,\,\sigma^*)$. \\[4pt]
+  4. & $\calC$ outputs $1$ \emph{(success)} if and only if
+       $\Verify(\pk,m^*,\sigma^*)=1$ \textbf{and}
+       $m^*$ was \textbf{never} submitted to $\calO_{\Sign}$.
+\end{tabular}
+\end{defbox}
+
+\begin{defbox}{Definition 1.2 — EUF-CMA Security}
+The scheme $\Sigma$ is \emph{EUF-CMA secure} if for every \PPT\ adversary
+$\calA$ the advantage
+\[
+  \Adv^{\mathsf{euf\text{-}cma}}_{\Sigma,\calA}(\lambda)
+  \;=\;
+  \Pr\!\left[\Exp^{\mathsf{euf\text{-}cma}}_{\Sigma,\calA}(1^\lambda)=1\right]
+  \;\leq\;
+  \negl(\lambda).
+\]
+\end{defbox}
+
+%%=============================================================================
+\section{Step 2 — Foundation}
+%%=============================================================================
+
+\subsection{Bilinear Pairing Groups}
+
+\begin{defbox}{Definition 2.1 — Bilinear Group Setup}
+A \emph{bilinear group generator} $\calG(1^\lambda)$ outputs parameters
+\[
+  \bp \;=\; (r,\;\G_1,\;\G_2,\;\GT,\;e,\;G_1,\;G_2),
+\]
+where:
+\begin{itemize}[itemsep=3pt]
+  \item $\G_1,\G_2,\GT$ are cyclic groups of prime order $r$
+        (with $r\approx 2^\lambda$);
+  \item $G_1\in\G_1$ and $G_2\in\G_2$ are respective generators;
+  \item $e:\G_1\times\G_2\to\GT$ is a \emph{bilinear map} satisfying:
+  \begin{enumerate}[label=(\roman*),itemsep=2pt]
+    \item \textbf{Bilinearity}: for all $P\in\G_1$, $Q\in\G_2$,
+          $a,b\in\Zr$,
+          \[
+            e(a\,P,\;b\,Q) \;=\; e(P,Q)^{ab};
+          \]
+    \item \textbf{Non-degeneracy}: $e(G_1,G_2)\neq 1_{\GT}$;
+    \item \textbf{Efficiency}: $e$ is computable in polynomial time.
+  \end{enumerate}
+\end{itemize}
+\end{defbox}
+
+\begin{defbox}{Definition 2.2 — Random Oracle for Hash-to-Group}
+The hash function $H:\{0,1\}^*\to\G_1$ is modelled as a \emph{random oracle}:
+an ideal function that returns a uniformly random group element for each fresh
+input and is consistent on repeated inputs.
+\end{defbox}
+
+\subsection{Hard Problem: co-CDH}
+
+\begin{defbox}{Definition 2.3 — co-CDH Problem}
+Given a co-CDH challenge instance
+\[
+  (G_1,\;G_2,\;X_1=xG_1,\;X_2=xG_2,\;Y),
+\]
+where $x\randfrom\Zr$ and $Y\randfrom\G_1$,
+compute $xY \in\G_1$.
+\end{defbox}
+
+\begin{defbox}{Definition 2.4 — co-CDH Assumption}
+The \emph{co-CDH assumption} holds in $(\G_1,\G_2)$ if for every \PPT\
+algorithm $\calB$:
+\[
+  \Adv^{\mathsf{co\text{-}cdh}}_{\calB}(\lambda)
+  \;=\;
+  \Pr\!\left[\calB\!\left(G_1,G_2,xG_1,xG_2,Y\right)=xY\right]
+  \;\leq\;
+  \negl(\lambda).
+\]
+\end{defbox}
+
+\noindent\textit{Remark.}
+In the asymmetric pairing setting there is no known efficient isomorphism
+$\G_2\to\G_1$, which is precisely why co-CDH (as opposed to the symmetric
+CDH) is the natural hardness assumption here.
+
+%%=============================================================================
+\section{Step 3 — Construction and Security Proof}
+%%=============================================================================
+
+\subsection{Security Theorem}
+
+\begin{thmbox}{Theorem 3.1 — EUF-CMA Security of BLS (ROM)}
+Suppose the co-CDH assumption holds in $(\G_1,\G_2)$ and $H$ is modelled as a
+random oracle.  Then the BLS signature scheme is EUF-CMA secure.
+
+Concretely, for any \PPT\ adversary $\calA$ making at most $q_h$ random-oracle
+queries and at most $q_s$ signing queries there exists a \PPT\ algorithm
+$\calB$ such that
+\[
+  \Adv^{\mathsf{euf\text{-}cma}}_{\mathsf{BLS},\calA}(\lambda)
+  \;\leq\;
+  (q_h+1)\cdot\Adv^{\mathsf{co\text{-}cdh}}_{\calB}(\lambda).
+\]
+The reduction is \textbf{non-tight}: it incurs a loss factor of $(q_h+1)$.
+\end{thmbox}
+
+\subsection{Proof}
+
+\begin{proofbox}
+We construct algorithm $\calB$ that, on input a co-CDH challenge
+\[
+  (G_1,\;G_2,\;X_1=xG_1,\;X_2=xG_2,\;Y),
+\]
+uses $\calA$ as a black-box subroutine in the following simulation.
+
+\medskip
+\noindent\textbf{Goal of $\calB$:} output $xY \in \G_1$.
+
+\bigskip
+\noindent\textbf{Setup.}
+$\calB$ sets the public key to
+\[
+  \pk \;:=\; X_2 \;=\; xG_2 \;\in\; \G_2.
+\]
+This is identically distributed to an honest $\pk$ from $\KeyGen$,
+though $\calB$ does not know $x$.
+
+$\calB$ samples a \emph{guess index}
+$j^*\randfrom\{1,\dots,q_h+1\}$
+and initialises an empty hash table $\calT$.
+Let $\mathsf{cnt}=0$ count the number of distinct messages hashed so far.
+
+\bigskip
+\noindent\textbf{Random Oracle Simulation: $\calO_H(m)$.}
+On input $m$:
+\begin{enumerate}[leftmargin=2em,itemsep=3pt]
+  \item If $m\in\calT$, return $\calT[m]$.
+  \item Otherwise increment $\mathsf{cnt}\leftarrow\mathsf{cnt}+1$.
+  \item \textbf{If} $\mathsf{cnt}=j^*$:
+        set $\calT[m]\leftarrow Y$;
+        record $m_{j^*}\leftarrow m$ as the \emph{target message}.
+  \item \textbf{Else}: sample $r_m\randfrom\Zr$,
+        set $\calT[m]\leftarrow r_m\,G_1$.
+  \item Return $\calT[m]$.
+\end{enumerate}
+For all $m\ne m_{j^*}$, $\calB$ knows the discrete logarithm $r_m$
+of $H(m)$.  For $m=m_{j^*}$, the hash is the co-CDH target point $Y$.
+
+\bigskip
+\noindent\textbf{Signing Oracle Simulation: $\calO_{\Sign}(m)$.}
+On input $m$:
+\begin{enumerate}[leftmargin=2em,itemsep=3pt]
+  \item Query $\calO_H(m)$ to obtain $H(m)$.
+  \item \textbf{If} $m = m_{j^*}$: \textbf{abort}
+        (signing the target message requires $xY$, which is unknown).
+  \item \textbf{Else}: $H(m)=r_m\,G_1$ for known $r_m$.  Compute and return
+        \[
+          \sigma \;=\; r_m\cdot X_1
+                  \;=\; r_m\cdot(xG_1)
+                  \;=\; x\cdot(r_m G_1)
+                  \;=\; x\cdot H(m).
+        \]
+\end{enumerate}
+\textit{Correctness check:}
+\[
+  e(\sigma,\,G_2)
+  = e(r_m\,X_1,\,G_2)
+  = e(r_m\,xG_1,\,G_2)
+  = e(r_m G_1,\,xG_2)
+  = e(H(m),\,\pk). \;\checkmark
+\]
+
+\bigskip
+\noindent\textbf{Forgery Extraction.}
+$\calA$ outputs a forgery $(m^*,\sigma^*)$ satisfying
+$\Verify(\pk,m^*,\sigma^*)=1$ and $m^*\notin\{$signed messages$\}$.
+$\calB$ proceeds as follows:
+\begin{enumerate}[leftmargin=2em,itemsep=3pt]
+  \item \textbf{If} $m^*=m_{j^*}$:
+        The forgery equation gives
+        \[
+          e(\sigma^*,\,G_2) \;=\; e(H(m^*),\,\pk)
+                            \;=\; e(Y,\,xG_2)
+                            \;=\; e(xY,\,G_2).
+        \]
+        By non-degeneracy, $\sigma^* = xY$.
+        $\calB$ \textbf{outputs} $\sigma^*$ as the co-CDH solution.
+  \item \textbf{If} $m^*\ne m_{j^*}$: $\calB$ \textbf{aborts}.
+\end{enumerate}
+
+\bigskip
+\noindent\textbf{Advantage Analysis.}
+
+Let $\epsilon = \Adv^{\mathsf{euf\text{-}cma}}_{\mathsf{BLS},\calA}(\lambda)$.
+
+From $\calA$'s point of view, the simulation is statistically identical to the
+real EUF-CMA game: hash responses are uniform in $\G_1$ in both cases, and
+signing responses are valid signatures.  The only difference — that one hash
+response is $Y$ instead of $r G_1$ for a random $r$ — is invisible to $\calA$
+because both are uniformly random group elements.
+
+Hence, conditioned on \emph{no abort during signing}, $\calA$ forges with
+probability at least $\epsilon$.
+
+$\calB$'s guess $j^*$ is independent of $\calA$'s strategy, so:
+\[
+  \Pr\!\left[m^* = m_{j^*}\right] \;=\; \frac{1}{q_h+1}.
+\]
+
+Therefore:
+\[
+  \Adv^{\mathsf{co\text{-}cdh}}_{\calB}(\lambda)
+  \;\geq\;
+  \frac{\epsilon}{q_h+1}
+  \;=\;
+  \frac{\Adv^{\mathsf{euf\text{-}cma}}_{\mathsf{BLS},\calA}(\lambda)}{q_h+1},
+\]
+which rearranges to:
+\[
+  \boxed{
+    \Adv^{\mathsf{euf\text{-}cma}}_{\mathsf{BLS},\calA}(\lambda)
+    \;\leq\;
+    (q_h+1)\cdot\Adv^{\mathsf{co\text{-}cdh}}_{\calB}(\lambda).
+  }
+\]
+If the co-CDH assumption holds, the right-hand side is negligible, so
+$\Adv^{\mathsf{euf\text{-}cma}}_{\mathsf{BLS},\calA}(\lambda)\leq\negl(\lambda)$
+and BLS is EUF-CMA secure. \hfill$\blacksquare$
+\end{proofbox}
+
+%%=============================================================================
+\section{Step 4 — Evaluation (SoK \S3.2 Framework)}
+%%=============================================================================
+
+\begin{center}
+\renewcommand{\arraystretch}{1.4}
+\begin{tabular}{@{}lp{0.6\linewidth}@{}}
+\toprule
+\textbf{Evaluation Factor} & \textbf{BLS Signature} \\
+\midrule
+Computation time  & 2 pairing evaluations for $\Verify$; 1 scalar
+                    multiplication for $\Sign$ \\
+Output size       & $\approx 160$ bits (one compressed $\G_1$ element) —
+                    shortest among practical schemes at the time \\
+Interaction cost  & Non-interactive (standard signature scheme) \\
+Security model    & EUF-CMA (strongest standard notion) \\
+Hard problem      & co-CDH in asymmetric bilinear groups \\
+Proof model       & Random Oracle Model (ROM) \\
+Proof result      & \textbf{Non-tight}: reduction loss factor $(q_h+1)$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%%=============================================================================
+\section{Step 5 — Mapping to SoK Research Strategies}
+%%=============================================================================
+
+\subsection{Strategy 7 — \emph{From Less to More} (New Foundation, More Practical)}
+
+BLS is the first signature scheme to exploit bilinear pairings as a
+cryptographic foundation.  This new foundation yielded a dramatic improvement
+in signature size — from $\sim\!320$ bits (DSA/ECDSA) down to $\sim\!160$ bits
+— demonstrating that a \emph{new foundation} can produce \emph{more practical}
+schemes from the same definition:
+
+\[
+  \underbrace{\text{Old foundation: modular arithmetic (Schnorr, DSA)}}_{
+    \text{signature size}\;\approx\;320\text{ bits}}
+  \;\xrightarrow{\text{new foundation: pairing}}\;
+  \underbrace{\text{BLS: bilinear pairing}}_{\text{signature size}\;\approx\;160\text{ bits}}.
+\]
+
+BLS also enables \emph{signature aggregation} — $n$ signatures on $n$
+messages can be combined into a single group element of the same 160-bit size —
+a capability completely absent from pre-pairing constructions.
+
+\subsection{Strategy 5 — \emph{From Loose to Tight} (New Construction, Better Proof)}
+
+The BLS security reduction loses a factor of $(q_h+1)$, meaning that for
+an adversary with advantage $\epsilon$ the co-CDH solver has advantage only
+$\epsilon/(q_h+1)$.  For $q_h = 2^{30}$ random oracle queries, this
+corresponds to a security loss of 30 bits.
+
+This non-tightness is a known weakness that motivates \emph{Strategy~5}
+research: constructing pairing-based signature schemes (from the same
+definition and foundation as BLS) that admit \emph{tight} EUF-CMA reductions
+without the $(q_h+1)$ loss factor.
+
+\subsection{Strategy 6 — \emph{From Proof-Relaxed to Proof-Strict}
+  (New Construction, Better Security)}
+
+The BLS proof relies on the Random Oracle Model.  Moving to the
+\emph{standard model} (without random oracles) represents a
+proof-relaxed~$\to$~proof-strict improvement — the central motivation for
+Waters signatures \cite{Waters05}, which achieve EUF-CMA in the standard
+model using a programmed public key technique.
+
+\bigskip
+\noindent The three strategies interact as a natural research trajectory:
+\[
+  \text{BLS (ROM, non-tight)}
+  \xrightarrow{\text{Strategy 6}}
+  \text{Waters (standard model, non-tight)}
+  \xrightarrow{\text{Strategy 5}}
+  \text{Tight standard-model schemes}.
+\]
+
+%%=============================================================================
+\section{Summary: SoK Framework Applied to BLS}
+%%=============================================================================
+
+\begin{tcolorbox}[colback=lightgray,colframe=darkblue,
+  title={\bfseries SoK Construction Framework — BLS Instantiation},
+  breakable]
+
+\textbf{Step 1: Definition}
+\begin{itemize}[itemsep=2pt]
+  \item Algorithm Definition:
+        $\KeyGen / \Sign / \Verify$ over $(\G_1,\G_2)$ with pairing $e$.
+  \item Security Definition:
+        EUF-CMA game; PPT adversary; negligible forgery probability.
+\end{itemize}
+
+\medskip
+\textbf{Step 2: Foundation}
+\begin{itemize}[itemsep=2pt]
+  \item Mathematics: Bilinear pairing groups $(\G_1,\G_2,\GT)$, prime order $r$.
+  \item Hard Problem: co-CDH — given $(xG_1,xG_2,Y)$, compute $xY$.
+\end{itemize}
+
+\medskip
+\textbf{Step 3: Construction + Proof (ROM)}
+\begin{itemize}[itemsep=2pt]
+  \item Scheme: $\sigma = x\cdot H(m)$; verified via
+        $e(\sigma,G_2)=e(H(m),\pk)$.
+  \item Simulator: programs $H(m_{j^*})=Y$ (co-CDH target);
+        signs all other messages using known discrete logs $r_m$ via $r_m X_1$.
+  \item Forgery yields co-CDH solution: $\sigma^* = xY$.
+  \item Reduction loss: $(q_h+1)$ — \textbf{non-tight}.
+\end{itemize}
+
+\medskip
+\textbf{Step 4: Evaluation (SoK \S3.2)}
+\begin{itemize}[itemsep=2pt]
+  \item Proof model: ROM (enables simulation; limits to proof-relaxed).
+  \item Hard problem: co-CDH (specific to asymmetric pairing).
+  \item Proof result: Non-tight, loss $(q_h+1)$ $\Rightarrow$ motivates Strategy 5.
+  \item Practicality: 160-bit signatures $\Rightarrow$ motivates Strategy 7 (new foundation).
+\end{itemize}
+
+\end{tcolorbox}
+
+\begin{thebibliography}{9}
+\bibitem{BLS01}
+  D.~Boneh, B.~Lynn, H.~Shacham.
+  \textit{Short Signatures from the Weil Pairing}.
+  Asiacrypt 2001. LNCS 2248, pp.\,514--532.
+
+\bibitem{Waters05}
+  B.~Waters.
+  \textit{Efficient Identity-Based Encryption Without Random Oracles}.
+  Eurocrypt 2005. LNCS 3494, pp.\,114--127.
+
+\bibitem{GUO_SOK}
+  F.~Guo et al.
+  \textit{SoK: Research Motivations of Public-Key Cryptography}.
+  2024.
+\end{thebibliography}
+
+\end{document}
