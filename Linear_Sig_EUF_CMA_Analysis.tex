@@ -1,0 +1,476 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage[most]{tcolorbox}
+\usepackage{hyperref}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tikz}
+
+%% ── Colours ─────────────────────────────────────────────────────────────────
+\definecolor{defcol}{RGB}{230,115,0}
+\definecolor{thmcol}{RGB}{34,139,34}
+\definecolor{attackcol}{RGB}{180,0,0}
+\definecolor{proofcol}{RGB}{30,80,160}
+\definecolor{algocol}{RGB}{80,80,80}
+\definecolor{notecol}{RGB}{140,0,140}
+\definecolor{lightgray}{RGB}{245,245,245}
+\definecolor{lightblue}{RGB}{235,245,255}
+\definecolor{lightgreen}{RGB}{235,255,235}
+\definecolor{lightorange}{RGB}{255,245,230}
+\definecolor{lightpurple}{RGB}{248,235,255}
+\definecolor{lightred}{RGB}{255,235,235}
+
+%% ── Box environments ─────────────────────────────────────────────────────────
+\tcbuselibrary{breakable,skins}
+
+\newtcolorbox{defbox}[1]{enhanced,breakable,
+  colback=lightorange,colframe=defcol,
+  fonttitle=\bfseries\sffamily,title={#1},
+  left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\newtcolorbox{thmbox}[1]{enhanced,breakable,
+  colback=lightgreen,colframe=thmcol,
+  fonttitle=\bfseries\sffamily,title={#1},
+  left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\newtcolorbox{attackbox}[1]{enhanced,breakable,
+  colback=lightred,colframe=attackcol,
+  fonttitle=\bfseries\sffamily,title={#1},
+  left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\newtcolorbox{proofbox}[1]{enhanced,breakable,
+  colback=lightblue,colframe=proofcol,
+  fonttitle=\bfseries\sffamily,title={#1},
+  left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\newtcolorbox{algobox}[1]{enhanced,breakable,
+  colback=lightgray,colframe=algocol,
+  fonttitle=\bfseries\sffamily,title={#1},
+  left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+\newtcolorbox{notebox}[1]{enhanced,breakable,
+  colback=lightpurple,colframe=notecol,
+  fonttitle=\bfseries\sffamily,title={#1},
+  left=6pt,right=6pt,top=4pt,bottom=4pt}
+
+%% ── Math macros ──────────────────────────────────────────────────────────────
+\newcommand{\G}{\mathbb{G}}
+\newcommand{\GT}{\mathbb{G}_T}
+\newcommand{\Zp}{\mathbb{Z}_p}
+\newcommand{\calA}{\mathcal{A}}
+\newcommand{\calB}{\mathcal{B}}
+\newcommand{\calO}{\mathcal{O}}
+\newcommand{\pk}{\mathsf{pk}}
+\newcommand{\sk}{\mathsf{sk}}
+\newcommand{\KeyGen}{\mathsf{KeyGen}}
+\newcommand{\Sign}{\mathsf{Sign}}
+\newcommand{\Verify}{\mathsf{Verify}}
+\newcommand{\Adv}{\mathbf{Adv}}
+\newcommand{\negl}{\mathsf{negl}}
+\newcommand{\randfrom}{\overset{\$}{\leftarrow}}
+\newcommand{\EUFCMA}{\mathsf{EUF\text{-}CMA}}
+\newcommand{\EUFNMA}{\mathsf{EUF\text{-}NMA}}
+\newcommand{\CDH}{\mathsf{CDH}}
+\newcommand{\DL}{\mathsf{DL}}
+
+%% ── Document ─────────────────────────────────────────────────────────────────
+\title{\textbf{\Large Security Analysis of a Pairing-Based Signature Scheme}\\[0.4em]
+       \large Type~1 Bilinear Setting: Is EUF-CMA Security Achievable?}
+\author{Cryptographic Security Analysis}
+\date{\today}
+
+\begin{document}
+\maketitle
+\tableofcontents
+\bigskip
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Introduction}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+We analyse the following candidate signature scheme constructed in a
+\emph{Type~1} (symmetric) bilinear group, using additive group notation.
+The scheme is elegant and its verification equation is satisfied by
+construction.  However, we show that it is \textbf{not} EUF-CMA secure:
+an adversary can forge a signature on any message using only two signing
+queries, via a simple linear interpolation attack.
+
+We then explain the root cause, characterise exactly which security
+notions the scheme \emph{does} satisfy, and describe the minimal fix
+that restores EUF-CMA security.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Preliminaries}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\subsection{Type~1 Bilinear Groups}
+
+\begin{defbox}{Definition 1 --- Type~1 Bilinear Group}
+A \emph{Type~1 bilinear group description} $\mathsf{pp} = (p, \G, \GT, G, e)$
+consists of:
+\begin{itemize}[nosep]
+  \item a prime $p$;
+  \item cyclic groups $\G$ and $\GT$ of order $p$, written \textbf{additively}
+        for $\G$ and multiplicatively for $\GT$;
+  \item a generator $G \in \G$;
+  \item a non-degenerate, efficiently computable bilinear map
+        $e : \G \times \G \to \GT$, satisfying
+        $e(aP, bQ) = e(P, Q)^{ab}$ for all $P, Q \in \G$, $a,b \in \Zp$.
+\end{itemize}
+Type~1 means both arguments of $e$ live in the \emph{same} group $\G$
+(sometimes called a \emph{symmetric} pairing).
+\end{defbox}
+
+\begin{notebox}{Additive vs.\ Multiplicative Notation}
+We write group operations in $\G$ additively: $P + Q$, $aP$ (scalar
+multiplication).  The pairing satisfies $e(aP, bQ) = e(P,Q)^{ab}$, so
+$e(P, aQ) = e(aP, Q) = e(P,Q)^a$.  Scalar multiplication by an integer
+$m \in \Zp$ is well-defined: $mG$ means $G + G + \cdots + G$ ($m$ times),
+extended to all of $\Zp$ by the group law.
+\end{notebox}
+
+\subsection{EUF-CMA Security}
+
+\begin{defbox}{Definition 2 --- EUF-CMA Security}
+A signature scheme $\Sigma = (\KeyGen, \Sign, \Verify)$ is
+\emph{existentially unforgeable under chosen-message attack} (EUF-CMA) if,
+for every PPT adversary $\calA$,
+\[
+  \Adv^{\EUFCMA}_{\Sigma,\calA}(\lambda)
+  \;=\;
+  \Pr\!\left[\,
+    \Verify(\pk, m^*, \sigma^*) = 1 \;\wedge\; m^* \notin \mathcal{Q}_S
+  \;\middle|\;
+  \begin{array}{l}
+    (\pk,\sk) \leftarrow \KeyGen(1^\lambda)\\
+    (m^*, \sigma^*) \leftarrow \calA^{\Sign(\sk,\cdot)}(\pk)
+  \end{array}
+  \right]
+\]
+is negligible in $\lambda$, where $\mathcal{Q}_S$ is the set of messages
+queried to the signing oracle.
+\end{defbox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{The Scheme}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\subsection{Parameters and Algorithms}
+
+The scheme is defined over a Type~1 bilinear group
+$\mathsf{pp} = (p, \G, \GT, G, e)$.  Three secret integers
+$x, y, z \randfrom \Zp^*$ are chosen, giving the public group tuple
+$(G,\; X = xG,\; Y = yG,\; Z = zG)$.
+
+\begin{algobox}{Algorithm 1 --- Key Generation: $\KeyGen(1^\lambda)$}
+\begin{enumerate}[nosep,label=\arabic*.]
+  \item Generate $\mathsf{pp} = (p,\G,\GT,G,e)$.
+  \item Sample $x, y, z \randfrom \Zp^*$.
+  \item Set $X \leftarrow xG$, $Y \leftarrow yG$, $Z \leftarrow zG$.
+  \item Output $\pk = (\mathsf{pp},\, X,\, Y,\, Z)$ and $\sk = x$.
+\end{enumerate}
+\emph{Note: $y$ and $z$ need not be kept secret --- they appear only as
+public group elements $Y, Z$.  The signing key is solely $x$.}
+\end{algobox}
+
+\begin{algobox}{Algorithm 2 --- Signing: $\Sign(\sk, m)$}
+\begin{enumerate}[nosep,label=\arabic*.]
+  \item Compute $Q_m \leftarrow Y + mZ \;=\; (y + mz)\,G \;\in\; \G$.
+  \item Compute $\sigma \leftarrow x \cdot Q_m \;=\; x(y+mz)\,G \;\in\; \G$.
+  \item Output $\sigma$.
+\end{enumerate}
+\emph{The signature is a single group element $\sigma \in \G$.}
+\end{algobox}
+
+\begin{algobox}{Algorithm 3 --- Verification: $\Verify(\pk, m, \sigma)$}
+\begin{enumerate}[nosep,label=\arabic*.]
+  \item Compute $Q_m \leftarrow Y + mZ$.
+  \item Accept iff $e(G,\, \sigma) = e(X,\, Q_m)$.
+\end{enumerate}
+\end{algobox}
+
+\subsection{Correctness}
+
+\begin{proofbox}{Correctness Verification}
+For a honestly generated signature $\sigma = x(y+mz)G$:
+\begin{align*}
+  e(G,\, \sigma)
+    &= e\!\bigl(G,\; x(y+mz)G\bigr)
+     = e(G,\,G)^{x(y+mz)}, \\
+  e(X,\, Q_m)
+    &= e\!\bigl(xG,\; (y+mz)G\bigr)
+     = e(G,\,G)^{x(y+mz)}.
+\end{align*}
+Both sides are equal. \hfill $\checkmark$
+\end{proofbox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{EUF-CMA Analysis: The Scheme is Broken}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\subsection{Main Result}
+
+\begin{thmbox}{Theorem 1 --- EUF-CMA Insecurity}
+The scheme is \textbf{not} EUF-CMA secure.  There exists an adversary
+$\calA$ that makes exactly \textbf{2 signing queries} and produces a
+valid forgery on any chosen target message, with advantage~$1$.
+\end{thmbox}
+
+\subsection{The Linear Interpolation Attack}
+
+\begin{attackbox}{Attack --- Linear Interpolation Forgery (2 queries)}
+\textbf{Input to $\calA$:} $\pk = (G, X, Y, Z)$, signing oracle
+$\calO_{\Sign}$.\\
+\textbf{Goal:} forge a signature on target message $m^*$.
+
+\medskip
+\textbf{Step 1.} Choose two distinct messages $m_1, m_2 \in \Zp$ with
+$m_1 \neq m_2$ and $m_1, m_2 \neq m^*$.
+
+\medskip
+\textbf{Step 2.} Query the signing oracle:
+\[
+  \sigma_1 \;\leftarrow\; \calO_{\Sign}(m_1) \;=\; x(y + m_1 z)\,G,
+  \qquad
+  \sigma_2 \;\leftarrow\; \calO_{\Sign}(m_2) \;=\; x(y + m_2 z)\,G.
+\]
+
+\textbf{Step 3.} Compute the forgery by linear interpolation:
+\[
+  \boxed{\sigma^* \;=\; \frac{m^* - m_2}{m_1 - m_2}\,\sigma_1
+                        \;+\; \frac{m_1 - m^*}{m_1 - m_2}\,\sigma_2.}
+\]
+(All arithmetic on scalars is mod $p$; scalar multiplication is in $\G$.)
+
+\medskip
+\textbf{Step 4.} Output $(m^*, \sigma^*)$.
+\end{attackbox}
+
+\subsection{Proof that the Forgery is Valid}
+
+\begin{proofbox}{Proof --- $\sigma^*$ Passes Verification}
+Denote $\lambda_1 = \dfrac{m^*-m_2}{m_1-m_2}$ and
+$\lambda_2 = \dfrac{m_1-m^*}{m_1-m_2}$, so $\sigma^* = \lambda_1\sigma_1 +
+\lambda_2\sigma_2$.  Expanding:
+\begin{align}
+  \sigma^*
+  &= \lambda_1 \cdot x(y+m_1 z)G \;+\; \lambda_2 \cdot x(y+m_2 z)G \notag\\
+  &= x\bigl[\lambda_1(y+m_1 z) + \lambda_2(y+m_2 z)\bigr]G. \label{eq:expand}
+\end{align}
+Compute the scalar inside the brackets:
+\begin{align*}
+  &\lambda_1(y+m_1 z)+\lambda_2(y+m_2 z)\\
+  &= y(\lambda_1+\lambda_2) \;+\; z(\lambda_1 m_1 + \lambda_2 m_2).
+\end{align*}
+
+\noindent\textbf{Coefficient of $y$:}
+$\;\lambda_1 + \lambda_2 = \dfrac{m^*-m_2}{m_1-m_2}+\dfrac{m_1-m^*}{m_1-m_2}
+= \dfrac{m_1-m_2}{m_1-m_2} = 1.$
+
+\noindent\textbf{Coefficient of $z$:}
+\begin{align*}
+  \lambda_1 m_1 + \lambda_2 m_2
+  &= \frac{(m^*-m_2)m_1 + (m_1-m^*)m_2}{m_1-m_2}\\
+  &= \frac{m^*m_1 - m_2 m_1 + m_1 m_2 - m^*m_2}{m_1-m_2}
+   = \frac{m^*(m_1-m_2)}{m_1-m_2} = m^*.
+\end{align*}
+
+Therefore:
+\[
+  \sigma^* = x(y + m^* z)\,G,
+\]
+which is exactly the honest signature on $m^*$.  In particular,
+$e(G,\sigma^*) = e(G,G)^{x(y+m^*z)} = e(X, Y+m^*Z)$, so
+$\Verify(\pk, m^*, \sigma^*) = 1$. \hfill $\square$
+\end{proofbox}
+
+\subsection{Root Cause: Linearity of the Signing Function}
+
+The attack works because the map $m \mapsto \sigma(m)$ is \textbf{affine}
+(degree-1 linear) in $m$:
+\[
+  \Sign(x, m) \;=\; x(y+mz)G \;=\; \underbrace{xyG}_{\text{const}} \;+\; m\cdot \underbrace{xzG}_{\text{const slope}}.
+\]
+
+Two evaluations of an affine function at distinct points determine it
+completely, enabling exact evaluation at any other point.  This is
+analogous to breaking a one-time MAC used twice, or to the classic
+two-time-pad attack.
+
+\medskip
+No cryptographic assumption is needed to mount the attack: it requires
+only two group additions and two scalar multiplications in $\G$.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{What Security Does the Scheme Satisfy?}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+Despite failing EUF-CMA, the scheme does satisfy weaker security notions.
+
+\subsection{EUF-NMA (No-Message Attack)}
+
+With \emph{no} signing queries, an adversary must forge $x(y+m^*z)G$
+given only $(G, X=xG, Y=yG, Z=zG)$.  Since $Q_{m^*} = (y+m^*z)G$ is
+publicly computable, this reduces to finding $x\cdot Q_{m^*}$ from
+$(G, xG, Q_{m^*})$ --- exactly the \textbf{Computational
+Diffie-Hellman (CDH)} problem.
+
+\begin{thmbox}{Theorem 2 --- EUF-NMA $\Rightarrow$ CDH}
+The scheme is EUF-NMA secure if and only if CDH is hard in $\G$.
+Any EUF-NMA adversary $\calA$ with advantage $\epsilon$ yields a CDH
+solver $\calB$ with advantage $\epsilon$.
+\end{thmbox}
+
+\subsection{EUF-1CMA (One Signing Query)}
+
+With \emph{one} signing query on $m_1 \neq m^*$, the adversary obtains
+$\sigma_1 = x(y+m_1 z)G$.  This is a CDH solution for the pair
+$(G, xG, (y+m_1 z)G)$, but it does not obviously help for the pair
+$(G, xG, (y+m^*z)G)$ since $(y+m^*z) \neq (y+m_1 z)$.  The adversary
+needs to ``bridge'' between two different base points, which remains a
+CDH-hard problem.
+
+\begin{thmbox}{Theorem 3 --- EUF-1CMA $\Rightarrow$ CDH}
+The scheme is EUF-1CMA secure if CDH is hard in $\G$.
+\end{thmbox}
+
+\subsection{Security Summary}
+
+\begin{center}
+\begin{tabular}{lcc}
+\toprule
+\textbf{Security Notion} & \textbf{Number of Signing Queries} & \textbf{Holds?} \\
+\midrule
+EUF-NMA  & 0 & \textcolor{thmcol}{\textbf{Yes}} (under CDH) \\
+EUF-1CMA & 1 & \textcolor{thmcol}{\textbf{Yes}} (under CDH) \\
+EUF-2CMA & 2 & \textcolor{attackcol}{\textbf{No}} --- trivially broken \\
+EUF-CMA  & $\geq 2$ & \textcolor{attackcol}{\textbf{No}} --- trivially broken \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Comparison with BLS Signatures}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+The fundamental difference between this scheme and BLS signatures is
+how the message is \emph{embedded} into the group:
+
+\begin{center}
+\begin{tabular}{p{3cm}p{4.5cm}p{4.5cm}}
+\toprule
+& \textbf{This scheme} & \textbf{BLS signatures} \\
+\midrule
+Message embedding
+  & $Q_m = Y + mZ = (y+mz)G$ \newline (linear in $m$)
+  & $Q_m = H(m)$ \newline (random oracle) \\[6pt]
+Algebraic structure
+  & Affine map: $m \mapsto Q_m$ is degree-1
+  & No algebraic structure: $H(m)$ is a random group element \\[6pt]
+2-query interpolation
+  & Works exactly
+  & Impossible: $H(m^*) \neq \alpha H(m_1) + \beta H(m_2)$ in ROM \\[6pt]
+EUF-CMA security
+  & \textcolor{attackcol}{\textbf{Broken}} (advantage 1)
+  & \textcolor{thmcol}{\textbf{Secure}} (under co-CDH / DL) \\[6pt]
+Hard assumption
+  & CDH (NMA only)
+  & co-CDH (ROM) or DL (AGM+ROM) \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+The ROM provides \emph{non-linearity by design}: since $H$ is modelled
+as a truly random function, there are no linear relations between
+$H(m_1)$, $H(m_2)$, $H(m^*)$ that an adversary could exploit.
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{How to Fix the Scheme}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+\subsection{Fix 1: Replace the Linear Map with a Hash (ROM)}
+
+Replace $Y + mZ$ with a hash function $H : \{0,1\}^* \to \G$ modelled as
+a random oracle:
+\[
+  \Sign(x, m) = x \cdot H(m), \qquad
+  \Verify(\pk, m, \sigma): \; e(G, \sigma) = e(X, H(m)).
+\]
+This is exactly \textbf{BLS}.  The random oracle breaks all linear
+relations and the scheme becomes EUF-CMA secure under co-CDH (or DL in
+the AGM).
+
+\subsection{Fix 2: Hash the Message Before Embedding}
+
+Alternatively, apply a hash before the linear embedding:
+\[
+  Q_m = Y + H_0(m) \cdot Z, \qquad H_0 : \{0,1\}^* \to \Zp,
+\]
+where $H_0$ is a hash function modelled as a random oracle into $\Zp$.
+Now $H_0(m)$ looks uniformly random, so $Q_m = Y + H_0(m)Z$ behaves
+like a random group element (conditioned on the public parameters).
+The linear interpolation attack fails because the adversary cannot
+choose $m^*$ such that $H_0(m^*) = \lambda_1 H_0(m_1) + \lambda_2 H_0(m_2)$
+--- the output of $H_0$ is unpredictable.
+
+\begin{notebox}{Key Insight}
+In both fixes, the essential property is the same: the function
+$m \mapsto Q_m$ must be \emph{non-linear} (in fact, computationally
+indistinguishable from random) from the adversary's perspective.  This
+is precisely what a random oracle provides.  Any scheme that makes
+$m \mapsto \sigma(m)$ an affine or polynomial function of $m$
+(for fixed keys) will be vulnerable to interpolation attacks.
+\end{notebox}
+
+%% ══════════════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+%% ══════════════════════════════════════════════════════════════════════════════
+
+The proposed scheme is \textbf{not EUF-CMA secure}.  The attack is
+elementary:
+
+\begin{enumerate}[leftmargin=*]
+  \item Query the signing oracle at any two messages $m_1 \neq m_2$.
+  \item Compute the forgery at $m^*$ as a linear combination:
+        $\sigma^* = \lambda_1\sigma_1 + \lambda_2\sigma_2$,
+        where $\lambda_1, \lambda_2$ are the standard Lagrange
+        interpolation coefficients.
+  \item The forgery is \emph{perfect} --- it passes verification with
+        probability~$1$.
+\end{enumerate}
+
+The root cause is that the signing function $m \mapsto x(y+mz)G$ is
+\emph{affine} in $m$.  The fix is to apply a cryptographic hash function
+to $m$ before using it in the signature, which destroys the linear
+structure.  Done correctly, this yields the BLS signature scheme, which
+is provably EUF-CMA secure under co-CDH in the ROM (and under DL in the
+AGM+ROM with a tight reduction).
+
+\begin{thebibliography}{9}
+
+\bibitem{BLS01}
+D.~Boneh, B.~Lynn, H.~Shacham.
+\newblock Short Signatures from the Weil Pairing.
+\newblock \emph{ASIACRYPT 2001}, LNCS 2248, pp.~514--532, 2001.
+
+\bibitem{FKL18}
+G.~Fuchsbauer, E.~Kiltz, J.~Loss.
+\newblock The Algebraic Group Model and its Applications.
+\newblock \emph{CRYPTO 2018}, LNCS 10992, pp.~33--62, 2018.
+
+\bibitem{MvOV96}
+A.~Menezes, P.~van Oorschot, S.~Vanstone.
+\newblock \emph{Handbook of Applied Cryptography}.
+\newblock CRC Press, 1996.
+
+\end{thebibliography}
+
+\end{document}
